@@ -213,6 +213,7 @@ import { UndergroundChart } from './components/UndergroundChart';
 import { RealTimeMetrics } from './components/RealTimeMetrics';
 import { LoginPage } from './components/LoginPage';
 import { DashboardHeader } from './components/DashboardHeader';
+import { ReportGenerator } from './components/ReportGenerator';
 import { useAuth } from './contexts/AuthContext';
 import { Activity, Thermometer, Waves } from 'lucide-react';
 
@@ -224,18 +225,9 @@ export interface SensorData {
   sensorId?: number; // ← AGREGAR ESTA PROPIEDAD
 }
 
-// Nuevo tipo para datos de múltiples sensores
-export interface MultiSensorData {
-  timestamp: string;
-  sound: number[];
-  temperature: number[];
-  underground: number[];
-}
-
 function DashboardContent() {
   const { user, isLoading, logout } = useAuth();
   const [data, setData] = useState<SensorData[]>([]);
-  const [multiSensorData, setMultiSensorData] = useState<MultiSensorData[]>([]);
   const [isRealTime, setIsRealTime] = useState(true);
   const [selectedSensor, setSelectedSensor] = useState<number>(0);
 
@@ -244,29 +236,37 @@ function DashboardContent() {
     if (!isRealTime) return;
 
     const interval = setInterval(() => {
-      const newMultiDataPoint: MultiSensorData = {
-        timestamp: new Date().toISOString(),
-        sound: Array.from({ length: 8 }, () => Math.random() * 100),
-        temperature: Array.from({ length: 8 }, () => 18 + Math.random() * 15),
-        underground: Array.from({ length: 8 }, () => 10 + Math.random() * 20),
-      };
+      const timestamp = new Date().toISOString();
+      const newDataPoints: SensorData[] = [];
 
-      setMultiSensorData((prev) => {
-        const updated = [...prev, newMultiDataPoint];
-        return updated.slice(-50);
-      });
+      // Generar datos para los 8 sensores de cada tipo
+      for (let sensorId = 0; sensorId < 8; sensorId++) {
+        // Datos de sonido para cada sensor
+        newDataPoints.push({
+          timestamp,
+          sound: Math.random() * 100,
+          sensorId,
+        });
 
-      // También mantener compatibilidad con datos simples para el primer sensor
-      const newDataPoint: SensorData = {
-        timestamp: new Date().toISOString(),
-        sound: newMultiDataPoint.sound[0],
-        temperature: newMultiDataPoint.temperature[0],
-        underground: newMultiDataPoint.underground[0],
-      };
+        // Datos de temperatura para cada sensor
+        newDataPoints.push({
+          timestamp,
+          temperature: 18 + Math.random() * 15,
+          sensorId,
+        });
+
+        // Datos soterrados para cada sensor
+        newDataPoints.push({
+          timestamp,
+          underground: 10 + Math.random() * 20,
+          sensorId,
+        });
+      }
 
       setData((prev) => {
-        const updated = [...prev, newDataPoint];
-        return updated.slice(-50);
+        const updated = [...prev, ...newDataPoints];
+        // Mantener solo los últimos 150 puntos (50 por sensor aproximadamente)
+        return updated.slice(-150);
       });
     }, 2000);
 
@@ -280,34 +280,27 @@ function DashboardContent() {
 
   const handleResumeRealTime = () => {
     setData([]);
-    setMultiSensorData([]);
     setIsRealTime(true);
   };
 
   // Función para obtener datos de un sensor específico
-  // Función para obtener datos de un sensor específico
-const getSensorData = (sensorIndex: number, category?: 'sound' | 'temperature' | 'underground'): SensorData[] => {
-  // Si tenemos datos del backend (con sensorId)
-  if (data.length > 0 && data[0].hasOwnProperty('sensorId')) {
-    const sensorData = data.filter(item => (item as any).sensorId === sensorIndex);
+  const getSensorData = (sensorIndex: number, category?: 'sound' | 'temperature' | 'underground'): SensorData[] => {
+    // Filtrar por sensorId
+    let sensorData = data.filter(item => {
+      const itemSensorId = (item as any).sensorId;
+      return itemSensorId !== undefined && itemSensorId === sensorIndex;
+    });
     
     // Si se especifica una categoría, filtrar por ella
     if (category) {
-      return sensorData.filter(item => item[category] !== undefined);
+      sensorData = sensorData.filter(item => item[category] !== undefined);
     }
     
+    // Ordenar por timestamp
+    sensorData.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    
     return sensorData;
-  }
-  
-  // Si no hay datos del backend, mantener compatibilidad con datos antiguos
-  // (solo para sensor 0 si no hay multi-sensor)
-  if (sensorIndex === 0) {
-    return data;
-  }
-  
-  // Para otros sensores sin datos del backend, devolver array vacío
-  return [];
-};
+  };
 
   // Función para renderizar el gráfico según la categoría y sensor
 const renderSensorChart = (category: 'sound' | 'temperature' | 'underground', sensorIndex: number) => {
@@ -375,6 +368,11 @@ const renderSensorChart = (category: 'sound' | 'temperature' | 'underground', se
             onResumeRealTime={handleResumeRealTime}
             isRealTime={isRealTime}
           />
+        </div>
+
+        {/* Generador de Reportes PDF */}
+        <div className="mb-6">
+          <ReportGenerator getSensorData={getSensorData} />
         </div>
 
         {/* Real Time Metrics - Ahora con selector de sensor */}
